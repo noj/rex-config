@@ -35,12 +35,15 @@ rex.bind("ctrl+alt+w", "session.switch")
 rex.bind("ctrl+b>a", "pane.view_activity")
 rex.bind("ctrl+b>g", "pane.go_to")
 
--- Lists { cwd, session_id, window_id } of every pane.
-local function openPanes()
+-- Lists { cwd, session_id, window_id } of every pane. An action is attached only to its
+-- own session, and must attach to another one to use it.
+local function openPanes(ctx)
   local panes = {}
   for _, session in ipairs(rex.call("session.list").sessions) do
     local id = session.session_id
-    for _, block in ipairs(rex.session.list_blocks{ session_id = id }.blocks) do
+    if id ~= ctx.session_id then rex.call("session.attach", { session_id = id }) end
+    local blocks = rex.call("session.list_blocks", { session_id = id }).blocks
+    for _, block in ipairs(blocks) do
       local process = rex.block.call("com.superlogical.terminal", "process",
         { session_id = id, block_id = block.block_id })
       local cwd = process and process.foreground and process.foreground.cwd
@@ -53,9 +56,10 @@ local function openPanes()
 end
 
 local function showTab(ctx, session_id, window_id)
-  rex.session.focus_window{ session_id = session_id, window_id = window_id }
+  rex.call("session.focus_window", { session_id = session_id, window_id = window_id })
   if ctx.client_id then
-    rex.client.queue("session.select", { session_id = session_id, window_id = window_id })
+    rex.client.queue(
+      "session.select", { session_id = session_id, window_id = window_id })
   end
 end
 
@@ -67,7 +71,7 @@ rex.action{
   run = function(ctx)
     local repo = os.getenv("HOME") .. "/work/endra"
     local r = rex.exec({ "git", "worktree", "list", "--porcelain" }, { cwd = repo })
-    local panes = openPanes()
+    local panes = openPanes(ctx)
     local function findPane(path)
       for _, pane in ipairs(panes) do
         if (pane.cwd .. "/"):sub(1, #path + 1) == path .. "/" then return pane end
